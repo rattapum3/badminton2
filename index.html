@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <title>Badminton Scoreboard</title>
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-database-compat.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@48,400,0,0" />
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background: transparent;
+            padding: 32px;
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+        }
+
+        /* สกอบอร์ด */
+        .scoreboard {
+            width: fit-content;
+            min-width: 680px;
+            background: #1c1c1ee7;
+            border-radius: 14px;
+            overflow: hidden;
+        }
+
+        .team-row {
+            display: flex;
+            align-items: center;
+            height: 90px;
+        }
+
+        /* เส้นตัด */
+        .team-row.team-a {
+            border-bottom: 1px solid #fbfbfb;
+        }
+
+
+        /* ฟอนต์ชื่อ */
+        .names-area {
+            
+            flex: 1;
+            padding: 0 28px;
+            font-size: 26px;
+            font-weight: 200;
+            color: #fff;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+
+        .past-sets-container {
+            display: flex;
+            height: 100%;
+        }
+
+        .score-box {
+            width: 64px;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            border-left: 1px solid #9090aa;
+        }
+        /* สี Set */
+
+        .set-label {
+            font-size: 9px;
+            font-weight: 600;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: #efacac;
+        }
+
+        /* แต้มสกอทีมแพ้ */
+        .set-score {
+            font-size: 28px;
+            font-weight: 700;
+            color: #9b9898;
+        }
+
+        /* แต้มสกอทีมชนะ */
+        .win-s1 .set-score,
+        .win-s2 .set-score,
+        .win-s3 .set-score {
+            color: #c3e299d4;
+        }
+
+        .current-score-wrapper {
+            display: flex;
+            align-items: center;
+            width: 130px;
+            height: 100%;
+            border-left: 1px solid #ffffff;
+            background: #242426;
+        }
+
+        .shuttle-icon-container {
+            width: 36px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        }
+
+        .shuttle-icon-container.show-serve {
+            opacity: 1;
+        }
+
+        .material-symbols-outlined {
+            font-size: 20px !important;
+            color: #ffffff;
+        }
+
+        /* เลขสกอปัจจุบัน */
+        .current-score-val {
+            flex: 1;
+            text-align: center;
+            font-size: 45px;
+            font-weight: 700;
+            color: #fff;
+            line-height: 1;
+        }
+
+        .flash-anim {
+            animation: flash 0.35s ease-out;
+        }
+
+        @keyframes flash {
+            0%   { background: #242426; }
+            30%  { background: #3a3a3c; }
+            100% { background: #242426; }
+        }
+    </style>
+</head>
+<body>
+    <div class="scoreboard">
+        <div class="team-row team-a">
+            <div class="names-area" id="dispA">LOADING...</div>
+            <div id="pastA" class="past-sets-container"></div>
+            <div class="current-score-wrapper" id="wrapperA">
+                <div class="shuttle-icon-container" id="iconA">
+                    <span class="material-symbols-outlined">circle</span>
+                </div>
+                <div class="current-score-val" id="scoreA">0</div>
+            </div>
+        </div>
+        <div class="team-row team-b">
+            <div class="names-area" id="dispB">LOADING...</div>
+            <div id="pastB" class="past-sets-container"></div>
+            <div class="current-score-wrapper" id="wrapperB">
+                <div class="shuttle-icon-container" id="iconB">
+                    <span class="material-symbols-outlined">circle</span>
+                </div>
+                <div class="current-score-val" id="scoreB">0</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyB8uR5AELePSp5NfOdAhRZF5_8onvJin8s",
+            authDomain: "badminton-score-9e072.firebaseapp.com",
+            databaseURL: "https://badminton-score-9e072-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "badminton-score-9e072",
+            storageBucket: "badminton-score-9e072.firebasestorage.app",
+            messagingSenderId: "145733126719",
+            appId: "1:145733126719:web:abca90eb7918e813fc868a"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        let lastA = -1, lastB = -1;
+
+        db.ref('scores').on('value', snap => {
+            const val = snap.val() || {};
+            document.getElementById('dispA').innerText = (val.nameA1 || 'Player 1') + ' / ' + (val.nameA2 || 'Player 2');
+            document.getElementById('dispB').innerText = (val.nameB1 || 'Player 3') + ' / ' + (val.nameB2 || 'Player 4');
+
+            const setsA = val.setsA || [], setsB = val.setsB || [];
+            renderSets(setsA, setsB);
+
+            const sA = val.a || 0, sB = val.b || 0;
+            const elA = document.getElementById('scoreA'), elB = document.getElementById('scoreB');
+            const wrapA = document.getElementById('wrapperA'), wrapB = document.getElementById('wrapperB');
+            const icA = document.getElementById('iconA'), icB = document.getElementById('iconB');
+
+            if (setsA.length >= 3) {
+                wrapA.style.display = 'none';
+                wrapB.style.display = 'none';
+            } else {
+                wrapA.style.display = 'flex';
+                wrapB.style.display = 'flex';
+                elA.innerText = sA;
+                elB.innerText = sB;
+
+                if (lastA !== -1 && sA > lastA) {
+                    triggerFlash(wrapA); icA.classList.add('show-serve'); icB.classList.remove('show-serve');
+                } else if (lastB !== -1 && sB > lastB) {
+                    triggerFlash(wrapB); icB.classList.add('show-serve'); icA.classList.remove('show-serve');
+                }
+
+                lastA = sA; lastB = sB;
+            }
+        });
+
+        function triggerFlash(el) {
+            el.classList.remove('flash-anim');
+            void el.offsetWidth;
+            el.classList.add('flash-anim');
+        }
+
+        function renderSets(sA, sB) {
+            const pA = document.getElementById('pastA'), pB = document.getElementById('pastB');
+            pA.innerHTML = ''; pB.innerHTML = '';
+            sA.forEach((s, i) => {
+                pA.appendChild(createSetBox(s, i, s > sB[i]));
+                pB.appendChild(createSetBox(sB[i], i, sB[i] > s));
+            });
+        }
+
+        function createSetBox(score, index, isWinner) {
+            const div = document.createElement('div');
+            div.className = 'score-box' + (isWinner ? ` win-s${index + 1}` : '');
+            div.innerHTML = `<span class="set-label">Set ${index + 1}</span><span class="set-score">${score}</span>`;
+            return div;
+        }
+    </script>
+</body>
+</html>
